@@ -67,7 +67,7 @@
       this.app = app;
       this.ui = app.ui;
       this.settings = Object.assign({
-        participantId: '', condition: 'adaptive-generic', predictor: 'markov2', k: 3, style: 'bar', placement: 'pen',
+        participantId: '', condition: 'adaptive-generic', predictor: 'gru', k: 3, style: 'bar', placement: 'pen',
         dwellMs: 4000, pinCount: 2, pinDwellMs: 60000, hysteresis: 0.05, taskSet: 'p1s1', tlxEachTask: true,
         susAtEnd: !MP.LOGGING_ONLY, clearOnTask: true, barrel: 'radial', eraserTip: true, uploadUrl: '', uploadToken: '',
       }, U.store.get('mp.settings', {}));
@@ -211,7 +211,9 @@
         settings: this.snapshotSettings(), taskSet: this.settings.taskSet,
         canvas: { w: app.doc.w, h: app.doc.h }, upload: app.uploader.enabled,
         personalHistory: app.engine.personal.counts.n,
-        gru: app.engine.gruGenericJSON ? (app.engine.gruGenericJSON.meta || {}).label || 'custom' : null,
+        gru: app.engine.gruGenericJSON
+          ? (app.engine.gruGenericJSON === MP.DEFAULT_GRU ? 'built-in' : (app.engine.gruGenericJSON.meta || {}).label || 'custom')
+          : null,
       });
       app.resetSessionState();
       const ts = this.settings.taskSet;

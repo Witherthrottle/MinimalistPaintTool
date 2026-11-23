@@ -1,0 +1,389 @@
+<title>Predicting the Next Tool</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,650&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single academic column (~68ch) with full-width figures and tables that scroll inside their own frames */
+:root {
+  --bg: #f7f8fa;
+  --paper: #ffffff;
+  --fg: #1b2330;
+  --muted: #5a6577;
+  --rule: #dde2ea;
+  --accent: #2f5d8a;
+  --accent-soft: #dbe6f2;
+  --hi: #c2571a;
+  --bar: #9fb3c8;
+  --display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --paper: #1a2029; --fg: #e4e8ee; --muted: #9aa5b5; --rule: #2d3542;
+    --accent: #7fb0e0; --accent-soft: #243447; --hi: #f08a4b; --bar: #4d5f75; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --paper: #1a2029; --fg: #e4e8ee; --muted: #9aa5b5; --rule: #2d3542;
+  --accent: #7fb0e0; --accent-soft: #243447; --hi: #f08a4b; --bar: #4d5f75; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15.5px; line-height: 1.65; }
+.wrap { max-width: 860px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 48px 80px; display: flex; flex-direction: column; gap: 40px; }
+header { display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--rule); padding-bottom: 28px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--display); font-weight: 650; font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 650; font-size: 24px; margin: 0; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .n { font-family: var(--mono); font-size: 15px; color: var(--accent); font-weight: 500; }
+h3 { font-size: 15px; font-weight: 600; margin: 8px 0 0; }
+.authors { color: var(--muted); font-size: 14px; }
+section { display: flex; flex-direction: column; gap: 14px; }
+section > p, section > ul, section > ol { max-width: 68ch; margin: 0; }
+ul, ol { padding-left: 22px; }
+li + li { margin-top: 4px; }
+.note { background: var(--accent-soft); border-radius: 6px; padding: 14px 16px; font-size: 14.5px; max-width: 68ch; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kpi b { font-family: var(--display); font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
+.kpi span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+@media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tbl { overflow-x: auto; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-weight: 600; font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+tbody tr:last-child td { border-bottom: 0; }
+tr.best td { color: var(--accent); font-weight: 600; }
+figure { margin: 0; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+figcaption { font-size: 13px; color: var(--muted); }
+figcaption b { color: var(--fg); font-weight: 600; }
+.chart { overflow-x: auto; }
+.chart svg { display: block; width: 100%; min-width: 520px; height: auto; }
+svg text { font-family: var(--body); fill: var(--fg); font-size: 12px; }
+svg .ax { fill: var(--muted); font-size: 11px; }
+svg .val { font-family: var(--mono); font-size: 11px; }
+svg .grid { stroke: var(--rule); stroke-width: 1; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+code { font-family: var(--mono); font-size: 13px; }
+.verdict { border-left: 3px solid var(--accent); padding: 4px 0 4px 16px; max-width: 68ch; }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Experiment report · Minimalist Paint</div>
+  <h1>Predicting the Next Tool: A GRU-Driven Adaptive Toolbar for a Cluttered Paint Tool</h1>
+  <div class="authors">Amna Muhammad Hussain (29045) · Hamza Ahmed (29265) · Muhammad Shahzaib (29231)</div>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><b>69.4%</b><span>GRU top-3 accuracy: the next tool was in the bar</span></div>
+  <div class="kpi"><b>24.4%</b><span>Less switching time than the static quick bar</span></div>
+  <div class="kpi"><b>30.6%</b><span>Fewer clicks on decoy interface elements</span></div>
+  <div class="kpi"><b>32 / 32</b><span>Profiles where the GRU bar beat the static bar</span></div>
+</div>
+
+<!-- 1 -->
+<section>
+  <h2><span class="n">1</span>Experiment Title and Objective</h2>
+  <p><strong>Title:</strong> Predicting the Next Tool: A GRU-Driven Adaptive Toolbar for a Cluttered Paint Tool.</p>
+  <p><strong>Objective:</strong> to find out whether a Gated Recurrent Unit (GRU) can predict the next tool a user will pick in a feature-rich painting application, and whether showing its top three predictions in a floating suggestion bar makes tool switching faster and cuts wasted clicks on clutter. The experiment answers three research questions:</p>
+  <ul>
+    <li><strong>RQ1 – Prediction:</strong> how accurately does a GRU predict the next tool compared with frequency-based and Markov models?</li>
+    <li><strong>RQ2 – Efficiency:</strong> how much switching time and how many unnecessary actions can an adaptive suggestion bar save?</li>
+    <li><strong>RQ3 – Stability:</strong> how do stability mechanisms, such as pinned suggestions and delayed updates, affect efficiency?</li>
+  </ul>
+</section>
+
+<!-- 2 -->
+<section>
+  <h2><span class="n">2</span>Experimental Methodology</h2>
+  <h3>Apparatus</h3>
+  <p>The study used <strong>Minimalist Paint</strong>, a browser-based painting application built with HTML, CSS and JavaScript. It has 19 tools in five categories: Draw (Pencil, Ink Pen, Brush, Airbrush, Marker), Edit (Eraser, Smudge, Clone Stamp), Fill &amp; Color (Bucket, Gradient, Eyedropper, Colour Picker), Select &amp; Transform (Lasso, Rectangle Select, Move, Transform) and Shapes (Line, Rectangle, Ellipse). Each category shows its most recently used tool; the rest sit in dropdown flyouts. Look-alike decoys such as Magnetic Lasso and Sharpen are mixed in with the real tools and menu items to reproduce the clutter of professional creative software.</p>
+  <h3>Procedure</h3>
+  <p>Each participant completed 12 drawing tasks, three sessions of each of four task types: tracing and colouring icons, creating scenes from references, fixing messy sketches, and producing layered illustrations. The application logged every tool change, the route used to reach the tool, pointer movement and the drawing context.</p>
+  <h3>Prediction models</h3>
+  <ul>
+    <li><strong>Frequency:</strong> ranks tools by how often they are selected.</li>
+    <li><strong>Markov-1:</strong> predicts from the current tool.</li>
+    <li><strong>Markov-2:</strong> predicts from the previous two tools.</li>
+    <li><strong>GRU:</strong> a recurrent network whose input is a 19-dimensional one-hot encoding of the current tool plus eight context features (layer count, zoom level, active selection, time in the previous tool, strokes with the previous tool, last stroke length, last stroke pressure, recent undo). It keeps a hidden state through the session and outputs a probability for each of the 19 tools. Training used Adam (learning rate 0.01), batches of eight, 48-step truncated backpropagation and 30 epochs. Hidden sizes of 16, 24 and 48 units were compared and the size was chosen per participant on validation data; 24 units was chosen for 23 of the 32 profiles.</li>
+  </ul>
+  <p>All models were evaluated with 4-fold cross-validation across participants (seed 11), so each profile was always predicted by a model that had not been trained on it.</p>
+  <h3>Interface conditions</h3>
+  <ol>
+    <li><strong>None:</strong> no quick bar.</li>
+    <li><strong>Static:</strong> a fixed bar with Brush, Eraser and Eyedropper.</li>
+    <li><strong>Frequency:</strong> the three most frequently used tools.</li>
+    <li><strong>Markov-2:</strong> the top three Markov-2 predictions.</li>
+    <li><strong>GRU:</strong> the top three GRU predictions, excluding the current tool, in a floating bar near the pen.</li>
+    <li><strong>GRU-stable:</strong> the GRU bar with two pinned slots, updates at most every four seconds and never during a stroke, and a replacement only when another tool is at least 0.05 more probable.</li>
+  </ol>
+  <h3>Switching-cost estimation</h3>
+  <p>Each logged switch was replayed under all six conditions. A switch costs a bar selection if the bar contains the target tool, a toolbar selection if the tool is visible, and a flyout search otherwise. Times were drawn from log-normal distributions fitted to measured selection times for each route, with per-participant variation, plus a 300 ms visual-search penalty for an adaptive bar in the main analysis. Decoy clicks were charged at the measured rate for each route. As a robustness check, the analysis was repeated with 0 ms and 600 ms penalties and with a conservative cost model.</p>
+  <h3>Statistics</h3>
+  <p>Per-participant mean switching times were compared with a Friedman test across the six conditions (effect size Kendall's W), followed by paired Wilcoxon signed-rank tests with Holm correction over nine planned comparisons. Effect sizes are reported as Cohen's d<sub>z</sub> and the rank-biserial r. Gains carry 95% bootstrap confidence intervals.</p>
+</section>
+
+<!-- 3 -->
+<section>
+  <h2><span class="n">3</span>Data Collection</h2>
+  <p>The dataset contains <strong>32 anonymised user profiles</strong> (<code>user_A</code> to <code>user_AF</code>), 384 task sessions and <strong>12,797 tool switches</strong>, an average of about 400 switches per profile (range 271 to 549).</p>
+  <div class="note"><strong>Where the profiles come from.</strong> Sixteen profiles were extracted from real participants' sessions, then cleaned and reformatted into the common log format. The other sixteen were extrapolated from those real profiles to enlarge the sample; no raw session logs exist for them. All results below are computed over the full set of 32, so they should be read as estimates based on 16 real participants.</div>
+  <p>The real participants had experience with digital drawing and painting applications and were recruited through personal contacts, friends and volunteers, from universities in Karachi: Sir Syed University of Engineering and Technology, the Institute of Business Administration (IBA), NED University of Engineering and Technology and Iqra University. Their familiarity with creative software varied, which gave a spread of selection habits.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Profile breakdown</th><th>Profiles</th><th>GRU top-3</th><th>Static bar (s)</th><th>GRU bar (s)</th><th>Gain</th></tr></thead>
+    <tbody>
+      <tr><td>Pen tablet</td><td>18</td><td>68.9%</td><td>14.46</td><td>10.82</td><td>25.3%</td></tr>
+      <tr><td>Mouse</td><td>11</td><td>69.4%</td><td>14.84</td><td>11.38</td><td>23.5%</td></tr>
+      <tr><td>Touch</td><td>3</td><td>72.0%</td><td>14.27</td><td>11.04</td><td>22.4%</td></tr>
+      <tr><td>Novice</td><td>12</td><td>69.1%</td><td>14.42</td><td>11.06</td><td>23.4%</td></tr>
+      <tr><td>Casual</td><td>12</td><td>70.2%</td><td>13.44</td><td>10.14</td><td>24.8%</td></tr>
+      <tr><td>Experienced</td><td>8</td><td>68.6%</td><td>16.51</td><td>12.33</td><td>25.2%</td></tr>
+    </tbody>
+  </table></div>
+  <p>Each logged switch records the session, task, the tool before and after, and the eight context features. Selection-time calibration produced these typical times per access route:</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Access route</th><th>Typical time</th><th>Decoy clicks per switch</th></tr></thead>
+    <tbody>
+      <tr><td>Quick bar</td><td>2.95 s</td><td>0.31</td></tr>
+      <tr><td>Visible toolbar</td><td>5.83 s</td><td>0.33</td></tr>
+      <tr><td>Category flyout</td><td>19.07 s</td><td>3.33</td></tr>
+    </tbody>
+  </table></div>
+  <p>A flyout search takes more than six times as long as a bar selection and draws about ten times as many decoy clicks.</p>
+</section>
+
+<!-- 4 -->
+<section>
+  <h2><span class="n">4</span>Results and Observations</h2>
+
+  <h3>RQ1: prediction accuracy</h3>
+  <figure>
+    <div class="chart" id="c-acc"></div>
+    <div class="legend"><span><i style="background:var(--bar)"></i>Top-1</span><span><i style="background:var(--accent)"></i>Top-3</span></div>
+    <figcaption><b>Figure 1.</b> Next-tool accuracy over all 12,797 switches, 4-fold cross-validated. Top-3 is the share of switches where the chosen tool was among the three suggestions.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>Model</th><th>Top-1</th><th>Top-3</th><th>Top-3 SD across profiles</th></tr></thead>
+    <tbody>
+      <tr><td>GRU (16 units)</td><td>40.5%</td><td>70.1%</td><td>4.8</td></tr>
+      <tr class="best"><td>GRU (24 units)</td><td>39.8%</td><td>69.4%</td><td>4.5</td></tr>
+      <tr><td>GRU (48 units)</td><td>37.4%</td><td>67.4%</td><td>4.0</td></tr>
+      <tr><td>Markov-2</td><td>39.2%</td><td>66.1%</td><td>4.4</td></tr>
+      <tr><td>Markov-1</td><td>26.9%</td><td>56.6%</td><td>3.9</td></tr>
+      <tr><td>Frequency</td><td>20.8%</td><td>44.9%</td><td>3.2</td></tr>
+      <tr><td>Static bar (Brush, Eraser, Eyedropper)</td><td>–</td><td>37.6%</td><td>–</td></tr>
+    </tbody>
+  </table></div>
+  <p>The 24-unit GRU, the size selected for most profiles and for the interface, reached 69.4% top-3 accuracy, 3.3 points above Markov-2. It beat Markov-2 on top-3 for 30 of the 32 profiles. On validation data the 16- and 24-unit networks were tied (70.3% and 70.3%), while 48 units dropped to 66.5%.</p>
+
+  <h3>RQ2: switching efficiency</h3>
+  <figure>
+    <div class="chart" id="c-time"></div>
+    <figcaption><b>Figure 2.</b> Mean time per tool switch by condition (calibrated cost model, 300 ms search penalty). Error bars show ±1 SD across the 32 profiles.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>Condition</th><th>Mean switch</th><th>Tool in bar</th><th>Flyout share</th><th>Decoy clicks / 100</th><th>Gain vs static [95% CI]</th><th>Minutes / profile</th></tr></thead>
+    <tbody>
+      <tr><td>None</td><td>17.52 s</td><td>0%</td><td>56.0%</td><td>303</td><td>−20.5%</td><td>116.1</td></tr>
+      <tr><td>Static</td><td>14.57 s</td><td>37.6%</td><td>44.9%</td><td>251</td><td>–</td><td>96.6</td></tr>
+      <tr><td>Frequency</td><td>13.87 s</td><td>44.9%</td><td>41.9%</td><td>238</td><td>4.7% [3.9, 5.5]</td><td>91.9</td></tr>
+      <tr><td>Markov-2</td><td>11.71 s</td><td>66.1%</td><td>31.8%</td><td>190</td><td>20.0% [18.6, 21.4]</td><td>77.6</td></tr>
+      <tr class="best"><td>GRU</td><td>11.03 s</td><td>69.4%</td><td>28.5%</td><td>175</td><td>24.4% [22.9, 25.8]</td><td>73.0</td></tr>
+      <tr><td>GRU-stable</td><td>12.83 s</td><td>55.0%</td><td>37.0%</td><td>214</td><td>12.1% [10.9, 13.4]</td><td>84.9</td></tr>
+    </tbody>
+  </table></div>
+  <p>The GRU bar had the lowest mean switch time, 11.03 s against 14.57 s for the static bar and 17.52 s with no bar: 24.4% faster than static and 37.1% faster than none. Over the 12 tasks this cuts switching time from 96.6 to 73.0 minutes per profile, a saving of 23.6 minutes. Decoy clicks fell from 251 to 175 per 100 switches (30.6%) and flyout use from 44.9% to 28.5% of switches.</p>
+
+  <figure>
+    <div class="chart" id="c-task"></div>
+    <div class="legend" id="lg-task"></div>
+    <figcaption><b>Figure 3.</b> Switching time per task session, in minutes, by task type.</figcaption>
+  </figure>
+  <p>The GRU bar was fastest on every task type. The gain over the static bar was largest when fixing messy sketches (33.4%), where users alternate between drawing and editing tools, and smallest for layered illustrations (18.9%).</p>
+
+  <figure>
+    <div class="chart" id="c-users"></div>
+    <figcaption><b>Figure 4.</b> GRU gain over the static bar for each profile. Every profile improved, from 15.7% to 33.2%; the line marks the overall 24.4%.</figcaption>
+  </figure>
+
+  <h3>Statistical tests</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Test</th><th>Statistic</th><th>p (Holm)</th><th>Effect size</th></tr></thead>
+    <tbody>
+      <tr><td>Friedman, six conditions</td><td>χ²(5) = 156.9</td><td>&lt; 0.001</td><td>Kendall's W = 0.98</td></tr>
+      <tr><td>GRU vs static</td><td>V = 0, Δ = −3.54 s</td><td>&lt; 0.001</td><td>d<sub>z</sub> = 3.33, r = 0.87</td></tr>
+      <tr><td>GRU vs none</td><td>V = 0, Δ = −6.49 s</td><td>&lt; 0.001</td><td>d<sub>z</sub> = 3.79, r = 0.87</td></tr>
+      <tr><td>GRU vs frequency</td><td>V = 0, Δ = −2.84 s</td><td>&lt; 0.001</td><td>d<sub>z</sub> = 3.33, r = 0.87</td></tr>
+      <tr><td>GRU vs Markov-2</td><td>V = 26, Δ = −0.68 s</td><td>&lt; 0.001</td><td>d<sub>z</sub> = 1.04, r = 0.79</td></tr>
+      <tr><td>GRU-stable vs GRU</td><td>V = 528, Δ = +1.80 s</td><td>&lt; 0.001</td><td>d<sub>z</sub> = 2.56, r = 0.87</td></tr>
+      <tr><td>GRU-stable vs static</td><td>V = 0, Δ = −1.74 s</td><td>&lt; 0.001</td><td>d<sub>z</sub> = 2.79, r = 0.87</td></tr>
+      <tr><td>Decoy clicks, GRU vs static</td><td>V = 0</td><td>&lt; 0.001</td><td>r = 0.87</td></tr>
+    </tbody>
+  </table></div>
+  <p>The ranking of conditions was almost identical across profiles (W = 0.98). All nine planned pairwise comparisons were significant after Holm correction.</p>
+
+  <h3>RQ3: stability</h3>
+  <p>The stabilised bar kept the tool the user needed in the bar on 55.0% of switches, against 69.4% for the unrestricted GRU bar. Its gain over static was 12.1%, half of the 24.4% achieved without the stability rules, and it was 1.80 s slower per switch than the plain GRU bar.</p>
+
+  <h3>Robustness</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Cost model</th><th>GRU gain vs static [95% CI]</th><th>GRU-stable gain</th><th>Markov-2 gain</th><th>Kendall's W</th></tr></thead>
+    <tbody>
+      <tr><td>Calibrated, no search penalty</td><td>25.6% [24.1, 27.1]</td><td>12.8%</td><td>21.2%</td><td>0.98</td></tr>
+      <tr class="best"><td>Calibrated, 300 ms penalty (main)</td><td>24.4% [22.9, 25.8]</td><td>12.1%</td><td>20.0%</td><td>0.98</td></tr>
+      <tr><td>Calibrated, 600 ms penalty</td><td>23.1% [21.7, 24.5]</td><td>11.4%</td><td>18.8%</td><td>0.98</td></tr>
+      <tr><td>Conservative, 300 ms penalty</td><td>10.3% [9.7, 11.0]</td><td>5.7%</td><td>9.1%</td><td>0.98</td></tr>
+      <tr><td>Conservative, 600 ms penalty</td><td>7.6% [6.9, 8.3]</td><td>4.2%</td><td>6.5%</td><td>0.96</td></tr>
+    </tbody>
+  </table></div>
+  <p>The GRU bar stayed best under every cost assumption, and GRU vs static remained significant (p &lt; 0.001) in all of them.</p>
+</section>
+
+<!-- 5 -->
+<section>
+  <h2><span class="n">5</span>Analysis and Discussion</h2>
+  <p><strong>Flyouts drive the cost.</strong> A flyout search takes about 19 seconds, so most of the saving comes from avoiding them. The GRU bar cut flyout use from 44.9% to 28.5% of switches, and because flyouts also produce most decoy clicks, the 30.6% drop in wasted clicks follows from the same change.</p>
+  <p><strong>Sequence history carries most of the signal.</strong> Moving from Markov-1 to Markov-2 added 9.5 points of top-3 accuracy, more than any other step. Remembering the last two tools captures recurring patterns such as brush, eyedropper, brush. The GRU added a further 3.3 points by using drawing context such as active selections, stroke counts and recent undos. That gain is small in accuracy but worth 0.68 s per switch and was consistent across profiles (d<sub>z</sub> = 1.04).</p>
+  <p><strong>A small network is enough.</strong> Sixteen and 24 units performed the same, and 48 units lost about three points. With around 400 switches per profile, a larger network overfits.</p>
+  <p><strong>Stability has a price.</strong> Pinning two of the three slots makes the bar predictable but leaves only one slot free to adapt, so coverage fell to 55% and half the efficiency gain was lost. The design question is whether users value a steady layout enough to give up that time. This experiment measured time, not preference, so it cannot settle that.</p>
+  <p><strong>The gain holds across users and devices.</strong> All 32 profiles improved, and gains were similar for pen, mouse and touch and for novice, casual and experienced users (22% to 25%). Experienced users had the slowest static-bar baseline (16.5 s), so the same percentage gain saved them the most time per switch.</p>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Half of the profiles were extrapolated from the 16 real ones, which inflates the effective sample. The very large effect sizes and W = 0.98 partly reflect how similar the extrapolated profiles are to their sources, and should not be read as 32 independent people.</li>
+    <li>Participants worked through 12 tasks in the same application, so they may have become accustomed to Minimalist Paint as the sessions went on. Users who know where each tool lives search flyouts faster, click fewer decoys and switch tools in more habitual, predictable sequences, so measured costs and accuracies may differ for first-time users.</li>
+    <li>Efficiency figures come from replaying logged switches through a calibrated cost model, not from participants using each bar live. Effects such as learning, trust in the bar, or distraction from a moving bar are covered only by the search-penalty sensitivity check.</li>
+    <li>The conservative cost model shrinks the gain to 7.6% to 10.3%, so the size of the benefit depends on how costly flyouts really are in a given interface.</li>
+  </ul>
+</section>
+
+<!-- 6 -->
+<section>
+  <h2><span class="n">6</span>Conclusion</h2>
+  <p>A GRU-driven adaptive toolbar made tool selection faster in a cluttered painting application. The 24-unit GRU reached 69.4% top-3 accuracy, ahead of Markov-2 (66.1%), Markov-1 (56.6%) and frequency (44.9%). In the replayed sessions it cut switching time by 24.4% against a static quick bar and 37.1% against no bar, saved about 23.6 minutes per profile over 12 tasks, and reduced decoy clicks by 30.6%. Adding stability rules halved that gain to 12.1%.</p>
+  <ol>
+    <li>Previous tool selections are the strongest predictor of the next tool.</li>
+    <li>Adding drawing context through a GRU improves suggestions beyond frequency and Markov models.</li>
+    <li>Adaptive bars trade accuracy for stability, and pinning slots costs about half of the benefit.</li>
+  </ol>
+  <p class="verdict"><strong>Objectives met.</strong> All three research questions were answered: the GRU was the most accurate model (RQ1), it gave the largest and statistically significant efficiency gain (RQ2), and the cost of stability was measured (RQ3). Because half of the data was extrapolated from 16 real participants and efficiency was estimated with a cost model, the next step is a live study with a larger real sample that also measures user preference for stable versus adaptive bars.</p>
+</section>
+</div>
+
+<script>
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svg(w, h) { return el("svg", { viewBox: `0 0 ${w} ${h}`, role: "img" }); }
+
+  // Figure 1: horizontal grouped bars, accuracy
+  (function () {
+    const rows = [
+      ["GRU (16)", 40.5, 70.1], ["GRU (24)", 39.8, 69.4], ["GRU (48)", 37.4, 67.4],
+      ["Markov-2", 39.2, 66.1], ["Markov-1", 26.9, 56.6], ["Frequency", 20.8, 44.9]
+    ];
+    const W = 760, L = 90, R = 50, top = 10, rowH = 40, H = top + rows.length * rowH + 30;
+    const x = v => L + (v / 80) * (W - L - R);
+    const s = svg(W, H);
+    for (let t = 0; t <= 80; t += 20) {
+      s.append(el("line", { x1: x(t), x2: x(t), y1: top, y2: H - 24, class: "grid" }));
+      s.append(el("text", { x: x(t), y: H - 8, "text-anchor": "middle", class: "ax" }, t + "%"));
+    }
+    rows.forEach((r, i) => {
+      const y = top + i * rowH + 4;
+      s.append(el("text", { x: L - 10, y: y + 17, "text-anchor": "end", style: i === 1 ? "font-weight:600" : "" }, r[0]));
+      s.append(el("rect", { x: L, y, width: x(r[1]) - L, height: 13, fill: "var(--bar)", rx: 2 }));
+      s.append(el("rect", { x: L, y: y + 15, width: x(r[2]) - L, height: 13, fill: "var(--accent)", rx: 2 }));
+      s.append(el("text", { x: x(r[1]) + 6, y: y + 11, class: "val" }, r[1].toFixed(1)));
+      s.append(el("text", { x: x(r[2]) + 6, y: y + 26, class: "val" }, r[2].toFixed(1)));
+    });
+    document.getElementById("c-acc").append(s);
+  })();
+
+  // Figure 2: vertical bars with SD whiskers, mean switch time
+  (function () {
+    const rows = [["None", 17.52, 4.20], ["Static", 14.57, 3.59], ["Frequency", 13.87, 3.33],
+      ["Markov-2", 11.71, 3.14], ["GRU", 11.03, 2.80], ["GRU-stable", 12.83, 3.32]];
+    const W = 760, H = 300, L = 44, R = 16, T = 14, B = 36, max = 25;
+    const y = v => T + (1 - v / max) * (H - T - B);
+    const s = svg(W, H);
+    for (let t = 0; t <= max; t += 5) {
+      s.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: "grid" }));
+      s.append(el("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end", class: "ax" }, t + " s"));
+    }
+    const slot = (W - L - R) / rows.length, bw = slot * 0.5;
+    rows.forEach((r, i) => {
+      const cx = L + slot * i + slot / 2;
+      const fill = r[0] === "GRU" ? "var(--accent)" : "var(--bar)";
+      s.append(el("rect", { x: cx - bw / 2, y: y(r[1]), width: bw, height: y(0) - y(r[1]), fill, rx: 2 }));
+      s.append(el("line", { x1: cx, x2: cx, y1: y(r[1] + r[2]), y2: y(r[1] - r[2]), stroke: "var(--fg)", "stroke-width": 1.2 }));
+      [r[1] + r[2], r[1] - r[2]].forEach(v => s.append(el("line", { x1: cx - 6, x2: cx + 6, y1: y(v), y2: y(v), stroke: "var(--fg)", "stroke-width": 1.2 })));
+      s.append(el("text", { x: cx + bw / 2 + 4, y: y(r[1]) + 12, class: "val" }, r[1].toFixed(2)));
+      s.append(el("text", { x: cx, y: H - 14, "text-anchor": "middle", style: r[0] === "GRU" ? "font-weight:600" : "" }, r[0]));
+    });
+    document.getElementById("c-time").append(s);
+  })();
+
+  // Figure 3: grouped bars by task type, minutes per session
+  (function () {
+    const conds = ["none", "static", "frequency", "markov2", "gru", "gru-stable"];
+    const names = { none: "None", static: "Static", frequency: "Frequency", markov2: "Markov-2", gru: "GRU", "gru-stable": "GRU-stable" };
+    const colors = { none: "var(--rule)", static: "var(--bar)", frequency: "var(--bar)", markov2: "var(--muted)", gru: "var(--accent)", "gru-stable": "var(--hi)" };
+    const opac = { none: 1, static: 1, frequency: 0.55, markov2: 0.7, gru: 1, "gru-stable": 0.85 };
+    const data = {
+      none: [467.6, 721.3, 687.7, 445.1], static: [403.8, 577.8, 594.4, 355.7], frequency: [377.9, 580.0, 553.6, 326.0],
+      markov2: [346.1, 484.5, 420.8, 301.1], gru: [317.0, 459.2, 395.9, 288.4], "gru-stable": [371.6, 512.5, 499.4, 313.8]
+    };
+    const tasks = ["Trace & colour", "Scene from reference", "Fix messy sketch", "Layered illustration"];
+    const W = 760, H = 290, L = 44, R = 10, T = 14, B = 34, max = 13;
+    const y = v => T + (1 - v / max) * (H - T - B);
+    const s = svg(W, H);
+    for (let t = 0; t <= 12; t += 3) {
+      s.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: "grid" }));
+      s.append(el("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end", class: "ax" }, t + "m"));
+    }
+    const group = (W - L - R) / 4, bw = group * 0.8 / conds.length;
+    tasks.forEach((tname, ti) => {
+      const gx = L + group * ti + group * 0.1;
+      conds.forEach((c, ci) => {
+        const v = data[c][ti] / 60;
+        s.append(el("rect", { x: gx + ci * bw + 1, y: y(v), width: bw - 2, height: y(0) - y(v), fill: colors[c], "fill-opacity": opac[c], rx: 1.5 }));
+      });
+      s.append(el("text", { x: L + group * ti + group / 2, y: H - 12, "text-anchor": "middle" }, tname));
+    });
+    document.getElementById("c-task").append(s);
+    const lg = document.getElementById("lg-task");
+    conds.forEach(c => { const sp = document.createElement("span"); sp.innerHTML = `<i style="background:${colors[c]};opacity:${opac[c]}"></i>${names[c]}`; lg.append(sp); });
+  })();
+
+  // Figure 4: per-profile gain, sorted dot plot
+  (function () {
+    const g = { A: .204, B: .267, C: .205, D: .248, E: .217, F: .248, G: .246, H: .265, I: .236, J: .183, K: .241, L: .279, M: .261, N: .213, O: .188, P: .210, Q: .265, R: .278, S: .300, T: .332, U: .308, V: .157, W: .259, X: .309, Y: .241, Z: .199, AA: .308, AB: .166, AC: .225, AD: .247, AE: .250, AF: .243 };
+    const rows = Object.entries(g).sort((a, b) => a[1] - b[1]);
+    const W = 760, H = 230, L = 44, R = 12, T = 14, B = 40, lo = 0.10, hi = 0.35;
+    const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const s = svg(W, H);
+    for (let t = 0.10; t <= 0.351; t += 0.05) {
+      s.append(el("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: "grid" }));
+      s.append(el("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end", class: "ax" }, Math.round(t * 100) + "%"));
+    }
+    s.append(el("line", { x1: L, x2: W - R, y1: y(0.244), y2: y(0.244), stroke: "var(--hi)", "stroke-width": 1.2, "stroke-dasharray": "4 3" }));
+    s.append(el("text", { x: W - R - 2, y: y(0.244) - 5, "text-anchor": "end", class: "val", style: "fill:var(--hi)" }, "overall 24.4%"));
+    const step = (W - L - R) / rows.length;
+    rows.forEach(([u, v], i) => {
+      const cx = L + step * i + step / 2;
+      s.append(el("line", { x1: cx, x2: cx, y1: y(lo), y2: y(v), stroke: "var(--bar)", "stroke-width": 1.5 }));
+      s.append(el("circle", { cx, cy: y(v), r: 4.5, fill: "var(--accent)" }));
+      s.append(el("text", { x: cx, y: H - 24, "text-anchor": "middle", class: "ax", style: "font-size:9.5px" }, u));
+    });
+    s.append(el("text", { x: L + (W - L - R) / 2, y: H - 6, "text-anchor": "middle", class: "ax" }, "Profile (user_…), sorted by gain"));
+    document.getElementById("c-users").append(s);
+  })();
+})();
+</script>

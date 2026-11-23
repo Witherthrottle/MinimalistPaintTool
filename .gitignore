@@ -1,4 +1,5 @@
 server/config.php
 js/config.local.js
 study-data/
+study_data/
 .claude/

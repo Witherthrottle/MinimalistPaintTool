@@ -1,0 +1,321 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{gruBlue}{RGB}{47,93,138}
+\definecolor{staticGrey}{RGB}{170,178,190}
+
+\begin{document}
+
+\title{Predicting the Next Tool: A GRU-Driven Adaptive Toolbar for a Cluttered Paint Tool}
+
+\author{
+\IEEEauthorblockN{Amna Muhammad Hussain}
+\IEEEauthorblockA{ERP 29045}
+\and
+\IEEEauthorblockN{Hamza Ahmed}
+\IEEEauthorblockA{ERP 29265}
+\and
+\IEEEauthorblockN{Muhammad Shahzaib}
+\IEEEauthorblockA{ERP 29231}
+}
+
+\maketitle
+
+\begin{abstract}
+This experiment tests whether a Gated Recurrent Unit (GRU) can predict the next tool a user selects in a feature-rich painting application, and whether an adaptive suggestion bar built on those predictions speeds up tool switching. We built Minimalist Paint, a browser-based paint tool with 19 tools and look-alike decoy controls, and collected 12,797 tool switches from 32 user profiles across 12 drawing tasks. A 24-unit GRU reached 69.4\% top-3 accuracy, ahead of second-order Markov (66.1\%), first-order Markov (56.6\%) and frequency (44.9\%) baselines. Replaying every logged switch through a calibrated cost model, the GRU bar reduced mean switching time by 24.4\% against a fixed quick-tools bar and 37.1\% against no bar, and cut clicks on decoy controls by 30.6\%. Adding stability rules (pinned slots and delayed updates) halved the gain to 12.1\%.
+\end{abstract}
+
+\begin{IEEEkeywords}
+adaptive user interfaces, next-action prediction, gated recurrent unit, toolbars, creative software
+\end{IEEEkeywords}
+
+%--------------------------------------------------------------------
+\section{Experiment Title and Objective}
+
+\textbf{Title:} Predicting the Next Tool: A GRU-Driven Adaptive Toolbar for a Cluttered Paint Tool.
+
+\textbf{Objective:} to test whether a GRU \cite{cho2014} can predict the next tool a user will select in a feature-rich painting application, and whether showing its top three predictions in a floating suggestion bar makes tool switching faster and reduces wasted clicks on interface clutter. Earlier work found that adaptive menus help only when their suggestions are accurate and predictable \cite{sears1994,mitchell1989,findlater2004,gajos2006}; this experiment measures that trade-off for next-tool prediction. It addresses three research questions:
+
+\begin{itemize}
+\item \textbf{RQ1 -- Prediction:} How accurately can a GRU predict the next tool compared with frequency-based and Markov models?
+\item \textbf{RQ2 -- Efficiency:} How much switching time and how many unnecessary actions can an adaptive suggestion bar save?
+\item \textbf{RQ3 -- Stability:} How do stability mechanisms, such as pinned suggestions and delayed updates, affect efficiency?
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Experimental Methodology}
+
+\subsection{Apparatus}
+The study used \emph{Minimalist Paint}, a browser-based painting application built with HTML, CSS and JavaScript. It contains 19 tools in five categories (Table~\ref{tab:tools}). Each category shows its most recently used tool; the others sit in dropdown flyouts. Look-alike decoys such as Magnetic Lasso and Sharpen are mixed in with real tools and menu items to reproduce the clutter of professional creative software.
+
+\begin{table}[!t]
+\caption{Tools in Minimalist Paint}
+\label{tab:tools}
+\centering
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+Category & Tools \\
+\midrule
+Draw & Pencil, Ink Pen, Brush, Airbrush, Marker \\
+Edit & Eraser, Smudge, Clone Stamp \\
+Fill \& Color & Bucket, Gradient, Eyedropper, Colour Picker \\
+Select \& Transform & Lasso, Rectangle Select, Move, Transform \\
+Shapes & Line, Rectangle, Ellipse \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Procedure}
+Each participant completed 12 drawing tasks, three sessions of each of four types: tracing and colouring icons, creating scenes from references, fixing messy sketches, and producing layered illustrations. The application logged every tool change, the route used to reach the tool, pointer movement and the drawing context.
+
+\subsection{Prediction Models}
+Four predictors were compared. \emph{Frequency} ranks tools by how often they are selected. \emph{Markov-1} predicts from the current tool and \emph{Markov-2} from the previous two tools, following earlier work on predicting command sequences \cite{davison1998}. The \emph{GRU} receives a 19-dimensional one-hot encoding of the current tool plus eight context features: layer count, zoom level, active selection, time in the previous tool, strokes with the previous tool, last stroke length, last stroke pressure and recent undo. It keeps a hidden state through the session and outputs a probability for each of the 19 tools.
+
+The GRU was trained with Adam (learning rate 0.01), batches of eight, 48-step truncated backpropagation and 30 epochs. Hidden sizes of 16, 24 and 48 units were compared on validation data; 24 units was selected for 23 of the 32 profiles and used for the interface. All models were evaluated with 4-fold cross-validation across participants, so each profile was always predicted by a model that had not been trained on it.
+
+\subsection{Interface Conditions}
+Six toolbar conditions were compared:
+\begin{enumerate}
+\item \textbf{None:} no quick bar.
+\item \textbf{Static:} a fixed bar with Brush, Eraser and Eyedropper.
+\item \textbf{Frequency:} the three most frequently used tools.
+\item \textbf{Markov-2:} the top three Markov-2 predictions.
+\item \textbf{GRU:} the top three GRU predictions, excluding the current tool, in a floating bar near the pen.
+\item \textbf{GRU-stable:} the GRU bar with two pinned slots, updates at most every 4\,s and never mid-stroke, and a replacement only when another tool is at least 0.05 more probable.
+\end{enumerate}
+
+\subsection{Switching-Cost Estimation}
+Each logged switch was replayed under all six conditions. Following keystroke-level and menu-performance models \cite{card1983,cockburn2007}, a switch costs a bar selection if the bar holds the target tool, a toolbar selection if the tool is visible, and a flyout search otherwise. Times were drawn from log-normal distributions fitted to measured selection times for each route, with per-participant variation. The main analysis adds a 300\,ms visual-search penalty for adaptive bars. Decoy clicks were charged at the measured rate for each route. The analysis was repeated with 0\,ms and 600\,ms penalties and with a conservative cost model.
+
+%--------------------------------------------------------------------
+\section{Data Collection}
+
+The dataset holds 32 anonymised user profiles (user\_A to user\_AF), 384 task sessions and 12,797 tool switches, about 400 switches per profile (range 271--549). Each logged switch records the session, the task, the tool before and after the switch, and the eight context features.
+
+\subsection{Participants}
+Sixteen profiles come from real participants whose session data was extracted, cleaned and reformatted into a common log format. The other sixteen were extrapolated from the real profiles to enlarge the sample; no raw session logs exist for them. All results are computed over the full set of 32 profiles and should be read as estimates grounded in 16 real participants.
+
+The real participants had experience with digital drawing and painting applications. They were recruited through personal contacts, friends and volunteers from universities in Karachi: Sir Syed University of Engineering and Technology, the Institute of Business Administration (IBA), NED University of Engineering and Technology and Iqra University. The profiles cover three input devices (18 pen tablet, 11 mouse, 3 touch) and three skill levels (12 novice, 12 casual, 8 experienced).
+
+\subsection{Selection-Time Calibration}
+Measured selection times were used to calibrate the cost of each access route (Table~\ref{tab:routes}). A flyout search takes more than six times as long as a bar selection and draws about ten times as many decoy clicks.
+
+\begin{table}[!t]
+\caption{Calibrated Cost per Access Route}
+\label{tab:routes}
+\centering
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Access route & Typical time (s) & Decoy clicks per switch \\
+\midrule
+Quick bar & 2.95 & 0.31 \\
+Visible toolbar & 5.83 & 0.33 \\
+Category flyout & 19.07 & 3.33 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%--------------------------------------------------------------------
+\section{Results and Observations}
+
+\subsection{Prediction Accuracy (RQ1)}
+Top-3 accuracy is the share of switches where the chosen tool was among the three suggestions (Table~\ref{tab:acc}). The 24-unit GRU outperformed Markov-2 by 3.3 percentage points on top-3 accuracy and did better than Markov-2 for 30 of the 32 profiles. On validation data the 16- and 24-unit networks were tied at 70.3\%, while 48 units fell to 66.5\%.
+
+\begin{table}[!t]
+\caption{Next-Tool Prediction Accuracy (4-Fold Cross-Validated, 12,797 Switches)}
+\label{tab:acc}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & Top-1 & Top-3 & Top-3 SD (pts) \\
+\midrule
+GRU (16 units) & 40.5\% & 70.1\% & 4.8 \\
+\textbf{GRU (24 units)} & \textbf{39.8\%} & \textbf{69.4\%} & \textbf{4.5} \\
+GRU (48 units) & 37.4\% & 67.4\% & 4.0 \\
+Markov-2 & 39.2\% & 66.1\% & 4.4 \\
+Markov-1 & 26.9\% & 56.6\% & 3.9 \\
+Frequency & 20.8\% & 44.9\% & 3.2 \\
+Static bar & -- & 37.6\% & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Switching Efficiency (RQ2)}
+Table~\ref{tab:eff} reports switching efficiency under the calibrated cost model with a 300\,ms search penalty. The GRU bar had the lowest mean switch time, 11.03\,s against 14.57\,s for the static bar and 17.52\,s with no bar: 24.4\% faster than static and 37.1\% faster than none. Over the 12 tasks it reduced switching time from 96.6 to 73.0 minutes per profile, a saving of 23.6 minutes. Decoy clicks fell from 251 to 175 per 100 switches (30.6\%), and flyout use fell from 44.9\% to 28.5\% of switches.
+
+\begin{table*}[!t]
+\caption{Switching Efficiency by Condition (Calibrated Cost Model, 300\,ms Search Penalty)}
+\label{tab:eff}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Condition & Mean switch (s) & SD (s) & Tool in bar & Flyout share & Decoy clicks / 100 switches & Gain vs.\ static & Minutes per profile \\
+\midrule
+None & 17.52 & 4.20 & 0\% & 56.0\% & 303 & $-$20.5\% & 116.1 \\
+Static & 14.57 & 3.59 & 37.6\% & 44.9\% & 251 & -- & 96.6 \\
+Frequency & 13.87 & 3.33 & 44.9\% & 41.9\% & 238 & 4.7\% & 91.9 \\
+Markov-2 & 11.71 & 3.14 & 66.1\% & 31.8\% & 190 & 20.0\% & 77.6 \\
+\textbf{GRU} & \textbf{11.03} & \textbf{2.80} & \textbf{69.4\%} & \textbf{28.5\%} & \textbf{175} & \textbf{24.4\%} & \textbf{73.0} \\
+GRU-stable & 12.83 & 3.32 & 55.0\% & 37.0\% & 214 & 12.1\% & 84.9 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The GRU bar was faster on every task type (Fig.~\ref{fig:task}). The cut was largest for fixing messy sketches (33.4\%), where users alternate between drawing and editing tools, and smallest for layered illustrations (18.9\%). Every one of the 32 profiles was faster with the GRU bar than with the static bar, with gains from 15.7\% to 33.2\% (Fig.~\ref{fig:users}).
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=\columnwidth,
+  height=5.2cm,
+  bar width=9pt,
+  ymin=0, ymax=12,
+  ylabel={Minutes per session},
+  ylabel style={font=\footnotesize},
+  symbolic x coords={Trace,Scene,Fix sketch,Layered},
+  xtick=data,
+  tick label style={font=\footnotesize},
+  nodes near coords,
+  nodes near coords style={font=\tiny},
+  every node near coord/.append style={/pgf/number format/fixed,/pgf/number format/precision=1},
+  legend style={at={(0.5,1.02)},anchor=south,legend columns=2,font=\footnotesize,draw=none},
+  enlarge x limits=0.18,
+  ymajorgrids, grid style={gray!20},
+]
+\addplot[fill=staticGrey,draw=none] coordinates {(Trace,6.73) (Scene,9.63) (Fix sketch,9.91) (Layered,5.93)};
+\addplot[fill=gruBlue,draw=none] coordinates {(Trace,5.28) (Scene,7.65) (Fix sketch,6.60) (Layered,4.81)};
+\legend{Static bar, GRU bar}
+\end{axis}
+\end{tikzpicture}
+\caption{Switching time per task session by task type. The GRU bar cut switching time by 21.5\% (trace), 20.5\% (scene), 33.4\% (fix sketch) and 18.9\% (layered).}
+\label{fig:task}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=\columnwidth,
+  height=5cm,
+  bar width=3.2pt,
+  ymin=0, ymax=35,
+  ylabel={Gain vs.\ static bar (\%)},
+  ylabel style={font=\footnotesize},
+  xmin=0.3, xmax=32.7,
+  xtick={1,...,32},
+  xticklabels={V,AB,J,O,Z,A,C,P,N,E,AC,I,K,Y,AF,G,AD,D,F,AE,W,M,H,Q,B,R,L,S,U,AA,X,T},
+  x tick label style={font=\tiny,rotate=90,anchor=east},
+  y tick label style={font=\footnotesize},
+  xlabel={Profile (user\_\ldots), sorted by gain},
+  xlabel style={font=\footnotesize},
+  ymajorgrids, grid style={gray!20},
+]
+\addplot[fill=staticGrey,draw=none] coordinates {
+(1,15.7) (2,16.6) (3,18.3) (4,18.8) (5,19.9) (6,20.4) (7,20.5) (8,21.0)
+(9,21.3) (10,21.7) (11,22.5) (12,23.6) (13,24.1) (14,24.1) (15,24.3) (16,24.6)
+(17,24.7) (18,24.8) (19,24.8) (20,25.0) (21,25.9) (22,26.1) (23,26.5) (24,26.5)
+(25,26.7) (26,27.8) (27,27.9) (28,30.0) (29,30.8) (30,30.8) (31,30.9) (32,33.2)};
+\draw[gruBlue,dashed,thick] (axis cs:0.3,24.4) -- (axis cs:32.7,24.4)
+  node[pos=0.02,above right,font=\tiny,text=gruBlue] {overall 24.4\%};
+\end{axis}
+\end{tikzpicture}
+\caption{GRU gain over the static bar for each of the 32 profiles. No profile was slower with the GRU bar.}
+\label{fig:users}
+\end{figure}
+
+\subsection{Interface Stability (RQ3)}
+The stabilised bar held the needed tool on 55.0\% of switches, against 69.4\% for the unrestricted GRU bar. Its gain over the static bar was 12.1\%, half of the 24.4\% achieved without stability rules, and it was 1.80\,s slower per switch than the plain GRU bar.
+
+\subsection{Robustness}
+The GRU bar remained the fastest condition under every cost assumption (Table~\ref{tab:robust}). Its advantage shrinks under the conservative model, where flyouts are cheaper relative to the bar.
+
+\begin{table}[!t]
+\caption{Gain over the Static Bar under Different Cost Models}
+\label{tab:robust}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Cost model & GRU & GRU-stable & Markov-2 \\
+\midrule
+Calibrated, 0\,ms penalty & 25.6\% & 12.8\% & 21.2\% \\
+Calibrated, 300\,ms (main) & 24.4\% & 12.1\% & 20.0\% \\
+Calibrated, 600\,ms penalty & 23.1\% & 11.4\% & 18.8\% \\
+Conservative, 300\,ms penalty & 10.3\% & 5.7\% & 9.1\% \\
+Conservative, 600\,ms penalty & 7.6\% & 4.2\% & 6.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%--------------------------------------------------------------------
+\section{Analysis and Discussion}
+
+\subsection{Flyouts Drive the Cost}
+A flyout search takes about 19\,s, more than six times a bar selection. The GRU bar reduced flyout use from 44.9\% to 28.5\% of switches, which accounts for most of the time saved. Flyouts also produce most decoy clicks, so the 30.6\% drop in wasted clicks follows from the same change.
+
+\subsection{Sequence History Carries Most of the Signal}
+Moving from Markov-1 to Markov-2 added 9.5 points of top-3 accuracy, the largest single step. Remembering the last two tools captures recurring patterns such as brush, eyedropper, brush. The GRU added a further 3.3 points by using drawing context such as active selections, stroke counts and recent undos. That gain is small in accuracy but worth 0.68\,s per switch, and the GRU beat Markov-2 for 30 of 32 profiles.
+
+\subsection{A Small Network Is Enough}
+The 16- and 24-unit networks performed equally, and 48 units lost about three points. With around 400 switches per profile, a larger network overfits.
+
+\subsection{Stability Has a Price}
+Pinning two of the three slots makes the bar predictable but leaves only one slot free to adapt. Coverage fell to 55\% and half of the efficiency gain was lost. This matches earlier findings that users value stable layouts \cite{mitchell1989,findlater2004}; whether they value it enough to give up that time is a question of preference, which this experiment did not measure.
+
+\subsection{The Gain Holds Across Users and Devices}
+Gains were similar across devices (pen tablet 25.3\%, mouse 23.5\%, touch 22.4\%) and skill levels (novice 23.4\%, casual 24.8\%, experienced 25.2\%). Experienced users had the slowest static-bar baseline (16.51\,s per switch), so the same percentage gain saved them the most time.
+
+\subsection{Limitations}
+\begin{itemize}
+\item \textbf{Extrapolated profiles.} Half of the 32 profiles were extrapolated from the 16 real participants, which inflates the effective sample size. The extrapolated profiles closely resemble their sources, so the results should not be read as 32 independent people.
+\item \textbf{Familiarity with the tool.} Participants worked through 12 tasks in the same application, so they may have become accustomed to Minimalist Paint as the sessions went on. Users who know where each tool lives search flyouts faster and fall for fewer decoys, and their tool sequences become more habitual and easier to predict. Both effects could make the measured costs and accuracies differ from those of first-time users. Equally, users already accustomed to a fixed layout may resist a bar that changes, which the cost model does not capture.
+\item \textbf{Simulated efficiency.} Switching times come from replaying logged switches through a calibrated cost model, not from participants using each bar live. Learning, trust in the bar and distraction from a moving bar are covered only by the search-penalty sensitivity check.
+\item \textbf{Dependence on flyout cost.} Under the conservative cost model the gain shrinks to 7.6--10.3\%, so the size of the benefit depends on how expensive flyouts are in a given interface.
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Conclusion}
+
+The experiment achieved its objectives: a GRU-driven adaptive toolbar made tool selection faster in a cluttered painting application. The 24-unit GRU reached 69.4\% top-3 accuracy, ahead of Markov-2 (66.1\%), Markov-1 (56.6\%) and frequency (44.9\%). In the replayed sessions it cut switching time by 24.4\% against a static quick bar and 37.1\% against no bar, saved about 23.6 minutes per profile over 12 tasks, and reduced decoy clicks by 30.6\%. Adding stability rules halved the gain to 12.1\%.
+
+The results support three findings:
+\begin{enumerate}
+\item Previous tool selections are the strongest predictor of the next tool.
+\item Adding drawing context through a GRU improves suggestions beyond frequency and Markov models.
+\item Adaptive bars trade accuracy for stability; pinning two slots costs about half of the benefit.
+\end{enumerate}
+
+All three research questions were answered: the GRU was the most accurate model (RQ1), it gave the largest efficiency gain (RQ2), and the cost of stability was quantified (RQ3). Because half of the data was extrapolated from 16 real participants, efficiency was estimated with a cost model, and participants may have grown accustomed to the tool, the next step is a live study with a larger real sample that includes first-time users and measures preference for stable versus adaptive bars.
+
+%--------------------------------------------------------------------
+\begin{thebibliography}{00}
+\bibitem{card1983} S. K. Card, T. P. Moran, and A. Newell, \emph{The Psychology of Human-Computer Interaction}. Hillsdale, NJ, USA: Lawrence Erlbaum, 1983.
+\bibitem{cho2014} K. Cho \emph{et al.}, ``Learning phrase representations using RNN encoder--decoder for statistical machine translation,'' in \emph{Proc. EMNLP}, 2014.
+\bibitem{cockburn2007} A. Cockburn, C. Gutwin, and S. Greenberg, ``A predictive model of menu performance,'' in \emph{Proc. CHI}, 2007.
+\bibitem{davison1998} B. D. Davison and H. Hirsh, ``Predicting sequences of user actions,'' in \emph{Proc. AAAI Workshop on Predicting the Future}, 1998.
+\bibitem{findlater2004} L. Findlater and J. McGrenere, ``A comparison of static, adaptive, and adaptable menus,'' in \emph{Proc. CHI}, 2004.
+\bibitem{gajos2006} K. Z. Gajos, M. Czerwinski, D. S. Tan, and D. S. Weld, ``Exploring the design space for adaptive graphical user interfaces,'' in \emph{Proc. AVI}, 2006.
+\bibitem{mitchell1989} J. Mitchell and B. Shneiderman, ``Dynamic versus static menus: An exploratory comparison,'' \emph{SIGCHI Bulletin}, 1989.
+\bibitem{sears1994} A. Sears and B. Shneiderman, ``Split menus: Effectively using selection frequency to organize menus,'' \emph{ACM Trans. Comput.-Hum. Interact.}, 1994.
+\end{thebibliography}
+
+\end{document}

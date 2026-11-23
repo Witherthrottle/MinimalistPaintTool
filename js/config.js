@@ -6,11 +6,11 @@ window.MP = window.MP || {};
 window.MP.CONFIG = {
   // 'logging' = data-collection phase: static toolbar only, no predictions or models run, nothing is
   // suggested. 'adaptive' = enables the suggestion conditions, predictors and model tools.
-  phase: 'logging',
+  phase: 'adaptive',
   // Logging phase only: fixed quick-tools bar shown on the canvas (never changes, no prediction).
   // Picks from it are logged with method 'suggestion' and inSuggestions, so they can be analysed separately.
   // Use [] to hide it.
-  staticBar: ['brush', 'eraser', 'eyedropper'],
+  staticBar: [],
   uploadUrl: '',
   uploadToken: '',
   uploadIntervalMs: 10000,
