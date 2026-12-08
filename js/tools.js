@@ -60,6 +60,7 @@
           this.o = o;
           this.L = L;
           this.bbox = null;
+          this.cancelled = false;
           this.color = app.colors.fg;
           this.tok = d.beginPixelEdit(L);
           if (cfg.buffered) {
@@ -84,11 +85,22 @@
           return true;
         },
         move(p) {
+          if (this.cancelled) return;
           this.stroker.to(p);
+          app.view.dirty();
+        },
+        /* Throw the stroke away mid-way (a pen gesture took it over); up() then commits nothing. */
+        cancel() {
+          if (this.cancelled) return;
+          this.cancelled = true;
+          const d = doc();
+          if (cfg.buffered) d.liveBuffer = null;
+          else { this.ctx.restore(); d.cancelPixelEdit(this.tok); }
           app.view.dirty();
         },
         up(p) {
           const d = doc();
+          if (this.cancelled) { this.cancelled = false; return; }
           if (cfg.end) cfg.end.call(this, p);
           if (cfg.buffered) compositeBuffer(this.L, this.o.opacity);
           else this.ctx.restore();

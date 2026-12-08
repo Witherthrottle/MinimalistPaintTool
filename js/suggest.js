@@ -1,7 +1,6 @@
 /* Adaptive "Suggested" zone. Takes the engine's ranked list and shows top-k tools near the pen, either as a
    floating bar or a radial menu. Stability rules, so spatial memory survives:
    - the displayed set changes at most once per dwell period (never mid-stroke);
-   - the `pinCount` most stable tools are pinned to the first slots and re-evaluated rarely;
    - a tool that is still in the top-k keeps its slot; an incumbent is only replaced when a newcomer beats
      its probability by more than `hysteresis`. */
 (function (MP) {
@@ -14,7 +13,7 @@
       this.el = document.getElementById('suggest');
       this.radialEl = document.getElementById('radial');
       this.cfg = {
-        k: 3, dwellMs: 4000, pinCount: 2, pinDwellMs: 60000, hysteresis: 0.05,
+        k: 3, dwellMs: 4000, hysteresis: 0.05,
         placement: 'pen', style: 'bar', moveThreshold: 280,
       };
       this.reset();
@@ -25,18 +24,16 @@
     }
 
     reset() {
-      this.pinned = [];
       this.dyn = [];
-      this.score = {};
       this.updates = 0;
       this.lastUpdate = -Infinity;
-      this.lastPinUpdate = -Infinity;
       this.lastRank = null;
       this.pos = null;
       this.lastMove = 0;
       clearTimeout(this.pendingTimer);
       this.pendingTimer = null;
       this.pendingReason = null;
+      this.prevSlots = null;
       this.render();
     }
 
@@ -44,20 +41,15 @@
     /* Logging phase: a fixed, non-predictive quick-tools bar (MP.CONFIG.staticBar), if configured. */
     get staticTools() { return MP.LOGGING_ONLY ? ((MP.CONFIG && MP.CONFIG.staticBar) || []).filter((t) => MP.TOOLS[t]) : []; }
     get visible() { return this.adaptive || this.staticTools.length > 0; }
-    get displayed() { return this.pinned.concat(this.dyn).filter(Boolean).slice(0, MP.LOGGING_ONLY ? this.staticTools.length : this.cfg.k); }
+    get displayed() { return this.dyn.filter(Boolean).slice(0, MP.LOGGING_ONLY ? this.staticTools.length : this.cfg.k); }
 
     /* Recompute the ranking; apply it to the display if the dwell time allows. */
     refresh(reason, { force = false } = {}) {
-      if (MP.LOGGING_ONLY) { this.pinned = []; this.dyn = this.staticTools; this.render(); return; }
+      if (MP.LOGGING_ONLY) { this.dyn = this.staticTools; this.render(); return; }
       const app = this.app;
       const ctx = app.contextSnapshot();
       const rank = app.engine.rank(ctx);
       this.lastRank = rank;
-      const topK = rank.list.slice(0, this.cfg.k).map((x) => x.tool);
-      for (const t of MP.TOOL_IDS) {
-        const inTop = topK.includes(t) || t === ctx.tool;
-        this.score[t] = 0.8 * (this.score[t] || 0) + 0.2 * (inTop ? 1 : 0);
-      }
       this.updates++;
       if (!this.adaptive) { this.render(); return; }
       const now = performance.now();
@@ -87,22 +79,10 @@
       const cfg = this.cfg, cur = this.app.toolId, now = performance.now();
       const p = Object.fromEntries(rank.list.map((x) => [x.tool, x.p]));
       const before = this.displayed.join(',');
-      const pinCount = Math.min(cfg.pinCount, cfg.k - 1);
 
-      // 1. pins: most stable tools, re-evaluated rarely
-      if (pinCount > 0 && (now - this.lastPinUpdate >= cfg.pinDwellMs || (this.pinned.length < pinCount && this.updates >= 3))) {
-        const cands = MP.TOOL_IDS.filter((t) => this.score[t] > 0.3).sort((a, b) => this.score[b] - this.score[a]).slice(0, pinCount);
-        // keep existing pins in their slot when they survive
-        const next = this.pinned.filter((t) => cands.includes(t));
-        for (const t of cands) if (!next.includes(t)) next.push(t);
-        if (next.join() !== this.pinned.join()) this.app.logEvent('suggestion_pins', { pinned: next, scores: next.map((t) => U.round(this.score[t], 3)) });
-        this.pinned = next;
-        this.lastPinUpdate = now;
-      }
-
-      // 2. dynamic slots with slot preservation + hysteresis
-      const nDyn = cfg.k - this.pinned.length;
-      const desired = rank.list.map((x) => x.tool).filter((t) => !this.pinned.includes(t)).slice(0, nDyn);
+      // dynamic slots with slot preservation + hysteresis
+      const nDyn = cfg.k;
+      const desired = rank.list.map((x) => x.tool).slice(0, nDyn);
       const prev = this.dyn.slice(0, nDyn);
       const next = new Array(nDyn).fill(null);
       prev.forEach((t, i) => { if (t && desired.includes(t)) next[i] = t; });
@@ -111,7 +91,7 @@
         if (next[i]) continue;
         const inc = prev[i];
         const nc = newcomers[0];
-        const incValid = inc && inc !== cur && !this.pinned.includes(inc) && !next.includes(inc);
+        const incValid = inc && inc !== cur && !next.includes(inc);
         if (incValid && (!nc || (p[inc] || 0) + cfg.hysteresis >= (p[nc] || 0))) next[i] = inc;
         else if (nc) next[i] = newcomers.shift();
       }
@@ -119,7 +99,7 @@
       this.lastUpdate = now;
       const after = this.displayed.join(',');
       this.app.logEvent('suggestion_update', {
-        reason, shown: this.displayed, pinned: this.pinned.slice(), changed: before !== after,
+        reason, shown: this.displayed, pinned: [], changed: before !== after,
         ranking: rank.list.slice(0, 8).map((x) => [x.tool, U.round(x.p, 4)]), predictor: rank.predictor, fallback: rank.fallback,
       });
       this.render();
@@ -155,37 +135,51 @@
 
     /* ---------- rendering ---------- */
     render() {
-      const show = MP.LOGGING_ONLY ? this.staticTools.length > 0 : this.adaptive && this.cfg.style === 'bar';
+      // Version B hides the bar until the pen draws an L in the air (see gestures-app.js).
+      const show = (MP.LOGGING_ONLY ? this.staticTools.length > 0 : this.adaptive && this.cfg.style === 'bar') && !this.hiddenByGesture;
       this.el.classList.toggle('hidden', !show);
       if (!show) return;
       this.el.innerHTML = '';
-      const grip = U.el('div', { class: 'grip', title: 'Drag to move' });
+      const grip = U.el('div', { class: 'grip', title: 'Drag to move the bar', 'aria-hidden': 'true' });
       this.bindDrag(grip);
-      this.el.append(grip);
       const k = MP.LOGGING_ONLY ? this.staticTools.length : this.cfg.k;
-      const slots = this.pinned.concat(this.dyn).slice(0, k);
+      const slots = this.dyn.slice(0, k);
       while (slots.length < k) slots.push(null);
+      // Likelihood per tool, shown as a meter so the prediction is visible, not a black box.
+      const prob = !MP.LOGGING_ONLY && this.lastRank ? Object.fromEntries(this.lastRank.list.map((x) => [x.tool, x.p])) : null;
+      const prev = this.prevSlots || [];
+      const row = U.el('div', { class: 'sg-slots', role: 'toolbar', 'aria-label': MP.LOGGING_ONLY ? 'Quick tools' : 'Suggested tools' });
       slots.forEach((t, i) => {
-        const pinned = i < this.pinned.length;
-        if (!t) { this.el.append(U.el('div', { class: 'sg-slot empty' })); return; }
+        if (!t) { row.append(U.el('div', { class: 'sg-slot empty', title: 'Waiting for a suggestion' })); return; }
         const meta = MP.TOOLS[t];
+        const p = prob ? prob[t] || 0 : null;
+        const changed = !MP.LOGGING_ONLY && prev.length && prev[i] !== t;
         const b = U.el('button', {
-          class: 'sg-slot' + (t === this.app.toolId ? ' active' : '') + (pinned ? ' pinned' : ''),
-          title: `${meta.name} (${meta.key.toUpperCase()})${pinned ? ' — pinned' : ''}`,
+          class: 'sg-slot' + (t === this.app.toolId ? ' active' : '') + (changed ? ' fresh' : ''),
+          title: `${meta.name} (${meta.key.toUpperCase()})` + (p != null ? ` · ${Math.round(p * 100)}% likely next` : ''),
+          'aria-label': meta.name,
           dataset: { tool: t },
-          onclick: (e) => this.choose(t, i, pinned, e, 'suggestion'),
-        }, U.svgIcon(meta.icon, 22));
-        this.el.append(b);
+          onclick: (e) => this.choose(t, i, e, 'suggestion'),
+        },
+        U.svgIcon(meta.icon, 22),
+        U.el('span', { class: 'sg-key', 'aria-hidden': 'true' }, meta.key.toUpperCase()),
+        p != null ? U.el('span', { class: 'sg-meter', 'aria-hidden': 'true' }, U.el('i', { style: { width: Math.max(8, Math.min(100, p * 100)) + '%' } })) : null);
+        row.append(b);
       });
+      this.prevSlots = slots.slice();
+      const head = U.el('div', { class: 'sg-head' },
+        MP.LOGGING_ONLY ? null : U.svgIcon('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 11),
+        U.el('span', {}, MP.LOGGING_ONLY ? 'Quick tools' : 'Suggested'));
+      this.el.append(grip, U.el('div', { class: 'sg-body' }, head, row));
       this.place();
     }
     markActive() {
       this.el.querySelectorAll('.sg-slot[data-tool]').forEach((b) => b.classList.toggle('active', b.dataset.tool === this.app.toolId));
     }
 
-    choose(tool, slot, pinned, e, method) {
+    choose(tool, slot, e, method) {
       if (tool === this.app.toolId) { this.app.logEvent('suggestion_click_active', { tool, slot }); return; }
-      this.app.selectTool(tool, method, { suggestionSlot: slot, suggestionPinned: pinned, clientX: e && e.clientX, clientY: e && e.clientY });
+      this.app.selectTool(tool, method, { suggestionSlot: slot, suggestionPinned: false, clientX: e && e.clientX, clientY: e && e.clientY });
     }
 
     bindDrag(grip) {
@@ -215,7 +209,7 @@
     /* ---------- radial (marking) menu ---------- */
     openRadial(sx, sy, trigger) {
       if (!this.adaptive) return false;
-      const items = this.pinned.concat(this.dyn).slice(0, this.cfg.k).filter(Boolean);
+      const items = this.dyn.slice(0, this.cfg.k).filter(Boolean);
       if (!items.length) return false;
       const el = this.radialEl;
       el.innerHTML = '';
@@ -227,7 +221,7 @@
         const a = -Math.PI / 2 + (i * 2 * Math.PI) / items.length;
         const meta = MP.TOOLS[t];
         const b = U.el('button', {
-          class: 'rd-item' + (t === this.app.toolId ? ' active' : '') + (i < this.pinned.length ? ' pinned' : ''),
+          class: 'rd-item' + (t === this.app.toolId ? ' active' : ''),
           title: meta.name, dataset: { tool: t, slot: i },
           style: { left: Math.cos(a) * R + 'px', top: Math.sin(a) * R + 'px' },
           onclick: (e) => this.closeRadial({ tool: t, slot: i, e }),
@@ -254,7 +248,7 @@
       this.radialOpen = null;
       this.radialEl.classList.add('hidden');
       this.app.logEvent('menu_close', { menu: 'radial', durationMs: Math.round(performance.now() - o.at), selected: choice ? choice.tool : null });
-      if (choice) this.choose(choice.tool, choice.slot, choice.slot < this.pinned.length, choice.e, choice.drag ? 'radial_drag' : 'radial');
+      if (choice) this.choose(choice.tool, choice.slot, choice.e, choice.drag ? 'radial_drag' : 'radial');
     }
   }
 

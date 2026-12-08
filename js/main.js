@@ -50,7 +50,7 @@
       this._optLog = {};
       this._colorLog = U.debounce((which, color, source) => this.logEvent('color_change', { which, color, source }), 350);
       this.suggest.refresh('init', { force: true });
-      if (!/[?&]nosetup\b/.test(location.search)) this.study.boot();
+      if (!/[?&]nosetup\b/.test(location.search) && !MP.NO_TASKS) this.study.boot();
     },
 
     /* ======================= document ======================= */

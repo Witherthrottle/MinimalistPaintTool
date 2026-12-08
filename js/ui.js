@@ -41,6 +41,12 @@
     bucket: 'Click to fill',
     gradient: 'Drag to set direction · Shift snaps angle',
   };
+  // Version B ("simplified") drops every decoy item; the original and version A keep them.
+  const CLUTTER = () => MP.UI_VARIANT !== 'b';
+  // Version B toolbar: tools most people reach for, up front in groups; everything else is under More tools.
+  const UPFRONT = [['pencil', 'pen', 'brush'], ['eraser'], ['bucket', 'eyedropper'], ['lasso', 'move']];
+  const MORE_TITLES = { draw: 'Drawing', edit: 'Retouch', fill: 'Colour', select: 'Select & transform', shapes: 'Shapes' };
+  const MORE_ICON = 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6';
   const PALETTE = ['#000000', '#3c3c3c', '#7a7a7a', '#b4b4b4', '#ffffff', '#5b3a29', '#a0522d', '#e2a76f',
     '#c0392b', '#e74c3c', '#f39c12', '#f1c40f', '#27ae60', '#2ecc71', '#16a085', '#1abc9c',
     '#2c3e50', '#2980b9', '#3498db', '#8e44ad', '#9b59b6', '#e84393', '#fd79a8', '#ffeaa7'];
@@ -92,7 +98,7 @@
       const toolItems = MP.CLUSTERS.map((c) => ({
         label: c.name,
         submenu: UI.interleave(c.tools.map((t) => ({ label: MP.TOOLS[t].name, key: MP.TOOLS[t].key.toUpperCase(), icon: MP.TOOLS[t].icon, act: (e) => a.selectTool(t, 'menu', { clientX: e.clientX, clientY: e.clientY, menuPath: 'tools>' + c.id }) })),
-          UI.decoyTools(c.id).map(([n, like]) => ({ label: n, key: MP.TOOLS[like].key.toUpperCase(), icon: MP.TOOLS[like].icon, act: () => this.clutterClick('tools>' + n) }))),
+          (CLUTTER() ? UI.decoyTools(c.id) : []).map(([n, like]) => ({ label: n, key: MP.TOOLS[like].key.toUpperCase(), icon: MP.TOOLS[like].icon, act: () => this.clutterClick('tools>' + n) }))),
       }));
       // Clutter: decoy items that look real but do nothing (they only log a click and show a toast).
       const dz = (menu) => (label, key) => ({ label, key, act: () => this.clutterClick(menu + '>' + label) });
@@ -172,19 +178,35 @@
           { label: 'Live event log', act: () => a.study.toggleLiveLog() },
           { sep: 1 },
           { label: 'End session…', act: () => a.study.endSession() },
+          { sep: 1 },
+          { label: 'Interface version', submenu: Object.entries(MP.UI_VARIANTS).map(([v, l]) => ({ label: (v === MP.UI_VARIANT ? '✓ ' : '') + l, act: () => this.switchVariant(v) })) },
+          { label: MP.NO_TASKS ? 'Back to tasks' : 'Just draw (no tasks)', act: () => this.switchVariant(MP.UI_VARIANT, !MP.NO_TASKS) },
         ] },
         { id: 'help', label: 'Help', items: [
           { label: 'Keyboard shortcuts', key: '?', act: () => this.showShortcuts() },
+          ...(MP.UI_VARIANT === 'b' ? [{ label: 'Pen gestures', act: () => this.app.gestures && this.app.gestures.showHelp() }] : []),
           { label: 'About', act: () => this.showAbout() },
           { sep: 1 },
           ...d('help', ['Tutorials', 'What’s new', 'Check for updates…', 'Send feedback…']),
         ] },
       ];
+      if (!CLUTTER()) { menus.find((m) => m.id === 'help').items.splice(-5); return menus; }
       for (const m of menus) if (extra[m.id]) m.items = UI.interleave(m.items, extra[m.id].filter((x) => !x.sep));
       // scatter the decoy menus between the real ones
       const out = [];
       menus.forEach((m, i) => { out.push(m); if (decoyMenus[i]) out.push(decoyMenus[i]); });
       return out;
+    }
+
+    switchVariant(v, noTasks = MP.NO_TASKS) {
+      const st = this.app.study;
+      const go = async () => {
+        if (st.accountMode && st.task && st.leaveTask) { try { await st.leaveTask('switch_interface'); } catch (e) { /* still switch */ } }
+        MP.setVariant(v, { noTasks });
+      };
+      if (st.task) {
+        this.modal({ title: 'Switch interface?', body: el('p', {}, 'The page reloads. Your current task is saved first.'), actions: [{ label: 'Cancel' }, { label: 'Switch', primary: true, act: go }] });
+      } else go();
     }
 
     clutterClick(what) {
@@ -280,12 +302,102 @@
 
     onGlobalPointerDown(e) {
       if (this.openMenu && !e.target.closest('#menu-layer') && !e.target.closest('.menu-btn')) this.closeMenu(null);
-      if (this.flyout && !e.target.closest('#flyout') && !e.target.closest('.cluster')) this.closeFlyout(null);
+      if (this.flyout && !e.target.closest('#flyout') && !e.target.closest('.cluster') && !e.target.closest('.more-btn')) this.closeFlyout(null);
       if (this.popover && !e.target.closest('#popover') && !e.target.closest('.swatch-btn') && !e.target.closest('.cluster')) this.closeColorPicker();
     }
 
     /* ======================= toolbar ======================= */
+    /* Version B: the tools most people use most sit up front, one tap each. Everything else is in one
+       "More tools" drop-down, laid out as labelled tiles by kind. When a tool from there is in use, the
+       More button shows its icon, so you can always see what you are holding.
+       A name label appears beside a button as soon as the pen (or mouse) is over it. */
+    buildFlatToolbar() {
+      const tb = $('#toolbar');
+      tb.innerHTML = '';
+      tb.classList.add('flat');
+      this.toolBtns = {};
+      const tip = this.toolTip || (this.toolTip = el('div', { class: 'tool-tip hidden' }));
+      document.body.append(tip);
+      const showTip = (btn, name, key) => {
+        if (this.flyout) return;
+        tip.innerHTML = '';
+        tip.append(el('span', {}, name), key ? el('kbd', {}, key) : null);
+        const r = btn.getBoundingClientRect();
+        tip.style.left = r.right + 8 + 'px';
+        tip.style.top = r.top + r.height / 2 + 'px';
+        tip.classList.remove('hidden');
+      };
+      const hideTip = this.hideToolTip = () => tip.classList.add('hidden');
+      const withTip = (b, name, key) => {
+        b.addEventListener('pointerenter', () => showTip(b, name, key));
+        b.addEventListener('pointerleave', hideTip);
+        b.addEventListener('contextmenu', (e) => e.preventDefault());
+        return b;
+      };
+      UPFRONT.forEach((group, gi) => {
+        if (gi) tb.append(el('div', { class: 'tb-sep' }));
+        for (const t of group) {
+          const m = MP.TOOLS[t];
+          const b = withTip(el('button', { class: 'tool-btn', 'aria-label': `${m.name} (${m.key.toUpperCase()})`, dataset: { tool: t } }, U.svgIcon(m.icon, 21)), m.name, m.key.toUpperCase());
+          b.addEventListener('click', (e) => { hideTip(); this.app.selectTool(t, 'toolbar', { clientX: e.clientX, clientY: e.clientY }); });
+          tb.append(b);
+          this.toolBtns[t] = b;
+        }
+      });
+      tb.append(el('div', { class: 'tb-sep' }));
+      this.moreBtn = withTip(el('button', { class: 'tool-btn more-btn', 'aria-label': 'More tools', 'aria-haspopup': 'true' }), 'More tools', null);
+      this.moreBtn.addEventListener('click', () => {
+        hideTip();
+        if (this.flyout && this.flyout.cluster === 'more') this.closeFlyout(null);
+        else this.openMoreTools('click');
+      });
+      tb.append(this.moreBtn);
+      tb.addEventListener('scroll', hideTip);
+      tb.append(el('div', { class: 'tb-sep' }));
+      const sw = el('div', { class: 'swatches' });
+      this.fgBtn = el('button', { class: 'swatch-btn fg', title: 'Foreground color (click to edit)', onclick: () => this.openColorPicker({ which: 'fg', trigger: 'swatch' }) });
+      this.bgBtn = el('button', { class: 'swatch-btn bg', title: 'Background color (click to edit)', onclick: () => this.openColorPicker({ which: 'bg', trigger: 'swatch' }) });
+      sw.append(this.bgBtn, this.fgBtn,
+        el('button', { class: 'mini swap', title: 'Swap colors (X)', onclick: () => this.app.swapColors('button') }, '⇄'),
+        el('button', { class: 'mini reset', title: 'Default colors (D)', onclick: () => this.app.resetColors('button') }, '◩'));
+      tb.append(sw);
+      this.refreshToolbar();
+    }
+
+    openMoreTools(trigger) {
+      this.closeFlyout(null);
+      if (this.openMenu) this.closeMenu(null);
+      const fl = $('#flyout');
+      fl.innerHTML = '';
+      fl.classList.add('more-panel');
+      const upfront = new Set(UPFRONT.flat());
+      for (const c of MP.CLUSTERS) {
+        const rest = c.tools.filter((t) => !upfront.has(t));
+        if (!rest.length) continue;
+        fl.append(el('div', { class: 'mp-sec' }, MORE_TITLES[c.id] || c.name));
+        const grid = el('div', { class: 'mp-grid' });
+        for (const t of rest) {
+          const m = MP.TOOLS[t];
+          const tile = el('button', { class: 'mp-tile' + (t === this.app.toolId ? ' active' : ''), title: `${m.name} (${m.key.toUpperCase()})` },
+            el('span', { class: 'mp-ic' }, U.svgIcon(m.icon, 24)), el('span', { class: 'mp-name' }, m.name), el('kbd', {}, m.key.toUpperCase()));
+          tile.addEventListener('click', (e) => { this.closeFlyout(t); this.app.selectTool(t, 'more_tools', { clientX: e.clientX, clientY: e.clientY }); });
+          grid.append(tile);
+        }
+        fl.append(grid);
+      }
+      const r = this.moreBtn.getBoundingClientRect();
+      fl.style.left = r.right + 8 + 'px';
+      fl.style.top = r.top + 'px';
+      fl.classList.remove('hidden');
+      const fr = fl.getBoundingClientRect();
+      if (fr.bottom > window.innerHeight - 6) fl.style.top = Math.max(6, window.innerHeight - fr.height - 6) + 'px';
+      this.moreBtn.classList.add('open');
+      this.flyout = { cluster: 'more', t: this.trackOpen('flyout:more_tools', trigger) };
+      this.logOpen(this.flyout.t);
+    }
+
     buildToolbar() {
+      if (MP.UI_VARIANT === 'b') { this.buildFlatToolbar(); return; }
       const tb = $('#toolbar');
       tb.innerHTML = '';
       this.clusterBtns = {};
@@ -313,7 +425,7 @@
         tb.append(btn);
         this.clusterBtns[c.id] = { btn, main };
         // decoy cluster-style buttons using look-alike icons, placed right next to the real one
-        for (const [n, like] of UI.decoyTools(c.id).slice(0, 2)) {
+        for (const [n, like] of CLUTTER() ? UI.decoyTools(c.id).slice(0, 2) : []) {
           const fake = el('div', { class: 'cluster', title: n, role: 'button', tabindex: 0 }, el('span', { class: 'cl-icon' }, U.svgIcon(MP.TOOLS[like].icon, 22)), el('span', { class: 'cl-corner' }));
           fake.addEventListener('pointerup', () => this.clutterClick('toolbar>' + n));
           fake.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -340,6 +452,7 @@
         mk('M11 4a7 7 0 100 14 7 7 0 000-14z M21 21l-5-5 M8 11h6', 'Zoom out (−)', () => this.app.zoomStep(0.8, 'button')),
         mk('M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5', 'Fit to window (0)', () => this.app.zoomFit('button')),
       );
+      if (!CLUTTER()) { this.refreshToolbar(); return; }
       // Clutter: decoy toolbar buttons (non-functional)
       tb.append(el('div', { class: 'tb-sep' }));
       const decoys = [
@@ -354,6 +467,19 @@
     }
 
     refreshToolbar() {
+      if (this.toolBtns) {
+        const cur = this.app.toolId;
+        for (const t in this.toolBtns) this.toolBtns[t].classList.toggle('active', t === cur);
+        // the More button wears the icon of the drop-down tool in use, so the current tool is always visible
+        const hidden = !this.toolBtns[cur];
+        this.moreBtn.innerHTML = '';
+        this.moreBtn.append(U.svgIcon(hidden ? MP.TOOLS[cur].icon : MORE_ICON, 21), el('span', { class: 'cl-corner' }));
+        this.moreBtn.classList.toggle('active', hidden);
+        this.moreBtn.setAttribute('aria-label', hidden ? `More tools (now: ${MP.TOOLS[cur].name})` : 'More tools');
+        this.fgBtn.style.background = this.app.colors.fg;
+        this.bgBtn.style.background = this.app.colors.bg;
+        return;
+      }
       for (const c of MP.CLUSTERS) {
         const { btn, main } = this.clusterBtns[c.id];
         const t = this.app.clusterCurrent[c.id];
@@ -372,7 +498,7 @@
       const fl = $('#flyout');
       fl.innerHTML = '';
       fl.append(el('div', { class: 'fl-title' }, c.name));
-      const decoys = UI.decoyTools(c.id);
+      const decoys = CLUTTER() ? UI.decoyTools(c.id) : [];
       c.tools.forEach((t, i) => {
         if (decoys[i]) {
           const [n, like] = decoys[i];
@@ -409,6 +535,8 @@
       const f = this.flyout;
       this.flyout = null;
       $('#flyout').classList.add('hidden');
+      $('#flyout').classList.remove('more-panel');
+      if (this.moreBtn) this.moreBtn.classList.remove('open');
       this.logClose(f.t, selected);
     }
 
@@ -491,6 +619,8 @@
       this.colorBody = this.panel('color', 'Color');
       this.layersBody = this.panel('layers', 'Layers');
       this.historyBody = this.panel('history', 'History', { collapsed: true });
+      if (MP.NO_TASKS) this.taskBody.parentElement.hidden = true;
+      if (MP.UI_VARIANT === 'b') this.colorBody.parentElement.hidden = true;   // the corner toolbar's Colours tab replaces it
       this.buildColorPanel();
       this.refreshLayers();
       this.refreshHistory();
@@ -827,4 +957,6 @@
   }
 
   MP.UI = UI;
+  UI.OPT_SPECS = OPT_SPECS;   // used by version A's tool settings dialog (js/variant-a.js)
+  UI.PALETTE = PALETTE;
 })(window.MP);

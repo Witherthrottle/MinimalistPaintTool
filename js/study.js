@@ -68,7 +68,7 @@
       this.ui = app.ui;
       this.settings = Object.assign({
         participantId: '', condition: 'adaptive-generic', predictor: 'gru', k: 3, style: 'bar', placement: 'pen',
-        dwellMs: 4000, pinCount: 2, pinDwellMs: 60000, hysteresis: 0.05, taskSet: 'p1s1', tlxEachTask: true,
+        dwellMs: 4000, hysteresis: 0.05, taskSet: 'p1s1', tlxEachTask: true,
         susAtEnd: !MP.LOGGING_ONLY, clearOnTask: true, barrel: 'radial', eraserTip: true, uploadUrl: '', uploadToken: '',
       }, U.store.get('mp.settings', {}));
       this.customTasks = U.store.get('mp.customTasks', null);
@@ -97,7 +97,7 @@
       app.engine.predictorId = this.settings.predictor;
       Object.assign(cfg, {
         k: +this.settings.k, style: this.settings.style, placement: this.settings.placement, dwellMs: +this.settings.dwellMs,
-        pinCount: +this.settings.pinCount, pinDwellMs: +this.settings.pinDwellMs, hysteresis: +this.settings.hysteresis,
+        hysteresis: +this.settings.hysteresis,
       });
       app.input.barrel = this.settings.barrel;
       app.input.eraserTip = this.settings.eraserTip;
@@ -117,7 +117,7 @@
     snapshotSettings() {
       const s = this.settings;
       if (MP.LOGGING_ONLY) return { phase: 'logging', barrel: s.barrel, eraserTip: s.eraserTip };
-      return { phase: 'adaptive', condition: s.condition, predictor: s.predictor, k: +s.k, style: s.style, placement: s.placement, dwellMs: +s.dwellMs, pinCount: +s.pinCount, pinDwellMs: +s.pinDwellMs, hysteresis: +s.hysteresis, barrel: s.barrel };
+      return { phase: 'adaptive', condition: s.condition, predictor: s.predictor, k: +s.k, style: s.style, placement: s.placement, dwellMs: +s.dwellMs, pinCount: 0, hysteresis: +s.hysteresis, barrel: s.barrel };
     }
 
     /* ======================= session ======================= */
@@ -602,8 +602,6 @@
         row('Bar placement', select('placement', [['pen', 'Follow the pen (moves on stroke end)'], ['fixed', 'Fixed (top of canvas, draggable)']])),
         el('h3', {}, 'Stability rules'),
         row('Min. dwell (ms)', num('dwellMs', 0, 60000, 250), 'Displayed set changes at most this often'),
-        row('Pinned slots', select('pinCount', [[0, '0'], [1, '1'], [2, '2']])),
-        row('Pin re-evaluation (ms)', num('pinDwellMs', 5000, 600000, 1000)),
         row('Hysteresis', num('hysteresis', 0, 0.5, 0.01), 'Probability margin a newcomer needs to displace a shown tool'),
       ];
       const modelSections = MP.LOGGING_ONLY ? [] : [
@@ -641,7 +639,6 @@
           const v = {};
           for (const k in f) v[k] = f[k].type === 'checkbox' ? f[k].checked : f[k].type === 'number' ? +f[k].value : f[k].value;
           if ('k' in v) v.k = +v.k;
-          if ('pinCount' in v) v.pinCount = +v.pinCount;
           this.applySettings(v);
           if (this.app.logger.active && !MP.LOGGING_ONLY) { this.app.logger.meta.condition = this.settings.condition; this.app.logger.meta.predictor = this.settings.predictor; }
           this.renderSessionInfo();

@@ -137,6 +137,7 @@
         tool.drawOverlay(c, this);
         c.restore();
       }
+      if (this.app.fxDoc) { c.save(); this.app.fxDoc(c, this); c.restore(); }   // pen-gesture previews, in doc space
       c.restore();
 
       // doc border
@@ -159,6 +160,7 @@
         c.fillStyle = '#fff';
         c.fillRect(sx - 0.75, sy - 0.75, 1.5, 1.5);
       }
+      if (this.app.fxScreen) { c.save(); this.app.fxScreen(c, this); c.restore(); }   // pen-gesture feedback, in screen space
     }
   }
 
